@@ -97,7 +97,7 @@ with st.sidebar:
         "3. **Explain:** each pick comes with a reason, its score, genres and poster."
     )
     st.metric("Questions left", MAX_QUESTIONS - session.asked)
-    st.caption(f"Model: {openai_model()} (OpenAI) · Posters via Jikan / MyAnimeList")
+    st.caption(f"Model: {openai_model()} (OpenAI) · Posters via AniList")
 
 st.title("🎌 Anime Recommender")
 st.caption("Describe what you feel like watching. Picks come only from a 269-title anime dataset.")
