@@ -1,18 +1,18 @@
 # Anime Recommender
 
 A RAG app that recommends anime from a dataset of 269 titles. Describe what you
-like ("dark psychological thriller", "funny sports anime") and it suggests 3
-titles, with a short plot and why each one fits.
+like ("dark psychological thriller", "funny sports anime") and it shows 3 picks
+with posters, scores, genres and why each one fits.
 
 **Stack:** Python, LangChain, ChromaDB, MiniLM embeddings, OpenAI (GPT-4o mini), Streamlit, Docker, Kubernetes.
 
 ## How it works
 
-1. `src/data_loader.py` reads `data/anime_with_synopsis.csv` and joins each title, synopsis and genres into one text.
-2. `src/vector_store.py` embeds each anime with `all-MiniLM-L6-v2` (Chroma's built-in ONNX version, no PyTorch needed) and stores it in ChromaDB.
-3. `src/recommender.py` is a LangChain chain: retrieve the closest anime, put them in the prompt, ask GPT-4o mini for 3 recommendations.
-   Embeddings run locally (free); only the recommendation step calls OpenAI.
-4. `app/app.py` is the Streamlit page. On first start it builds the vector store automatically. Each visitor can ask 5 questions.
+1. **Data:** `src/data_loader.py` reads `data/anime_with_synopsis.csv` and joins each title, synopsis and genres into one text. It keeps the MyAnimeList ID, name, score and genres alongside.
+2. **Vector store:** `src/vector_store.py` stores one document per anime in ChromaDB, embedded with `all-MiniLM-L6-v2` (Chroma's built-in ONNX version, no PyTorch needed), with the ID, name, score and genres as metadata. Embeddings run locally, so they are free.
+3. **Recommend:** `src/recommender.py` searches for the 6 closest anime, numbers them in the prompt, and asks GPT-4o mini for the best 3 **as structured output** (`number` + `reason`). The code keeps only numbers that are on the list, so the model can't recommend an anime that isn't in the dataset.
+4. **Posters:** `src/posters.py` looks up each anime's official poster by its MyAnimeList ID using the free [Jikan API](https://jikan.moe) (no key), and the app caches the results.
+5. **Page:** `app/app.py` (Streamlit) has example questions, result cards with poster, score, genres, the reason and a MyAnimeList link, the full list of search candidates, and a "Top rated" gallery. Each visitor can ask 5 questions. On first start it builds the vector store automatically, and it rebuilds a store left by an older version.
 
 ## Run locally
 
@@ -24,7 +24,7 @@ echo 'OPENAI_API_KEY="sk-your-key"' > .env
 streamlit run app/app.py
 ```
 
-Tests (no API key needed, the LLM is faked):
+Tests (no API key or internet needed: the LLM and the poster API are faked):
 
 ```bash
 pytest -q

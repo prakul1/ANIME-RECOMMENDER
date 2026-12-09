@@ -1,7 +1,6 @@
 import pandas as pd
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_text_splitters import CharacterTextSplitter
 
 from config.config import CHROMA_DIR
 
@@ -20,8 +19,20 @@ class VectorStoreBuilder:
 
     def build_save_vector_store(self):
         df = pd.read_csv(self.csv_path, encoding="utf-8")
-        data = [Document(page_content=text) for text in df["combined_info"]]  # one document per anime
-        docs = CharacterTextSplitter(chunk_size=1000, chunk_overlap=0).split_documents(data)
+        # One document per anime (no splitting), so every search result maps to exactly
+        # one anime card. The metadata travels with the vector and comes back with results.
+        docs = [
+            Document(
+                page_content=row.combined_info,
+                metadata={
+                    "mal_id": int(row.mal_id),
+                    "name": row.name,
+                    "score": float(row.score) if pd.notna(row.score) else 0.0,
+                    "genres": row.genres,
+                },
+            )
+            for row in df.itertuples()
+        ]
         self.load_vector_store().delete_collection()  # start fresh, so rebuilding never duplicates
         Chroma.from_documents(docs, persist_directory=self.persist_dir)  # saved to disk automatically
 
@@ -29,4 +40,8 @@ class VectorStoreBuilder:
         return Chroma(persist_directory=self.persist_dir)
 
     def is_built(self) -> bool:
-        return len(self.load_vector_store().get(limit=1)["ids"]) > 0
+        """True only if the store exists AND was built by this version (has the metadata
+        the app needs). A store left by an older version, e.g. on a server or laptop that
+        kept the old folder, is treated as missing, so the app rebuilds it."""
+        first = self.load_vector_store().get(limit=1, include=["metadatas"])
+        return bool(first["ids"]) and "mal_id" in (first["metadatas"][0] or {})
