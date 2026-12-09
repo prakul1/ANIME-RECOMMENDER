@@ -1,5 +1,5 @@
 """Tests that run without an OpenAI key or internet: the vector store is real,
-the LLM and the poster API are faked."""
+the LLM and the poster API (AniList) are faked."""
 import inspect
 
 import pytest
@@ -90,19 +90,23 @@ class FakeResponse:
         return self.payload
 
 
-def test_poster_url_reads_the_jikan_image(monkeypatch):
-    payload = {"data": {"images": {"jpg": {"large_image_url": "https://img/1.jpg"}}}}
-    calls = []
-    monkeypatch.setattr(posters.requests, "get", lambda url, timeout: calls.append(url) or FakeResponse(200, payload))
-    assert posters.poster_url(1) == "https://img/1.jpg"
-    assert calls == ["https://api.jikan.moe/v4/anime/1"]
+def test_fetch_from_anilist_sends_the_ids_and_reads_the_covers(monkeypatch):
+    payload = {"data": {"Page": {"media": [
+        {"idMal": 1, "coverImage": {"large": "https://s4.anilist.co/1.png"}},
+        {"idMal": 5, "coverImage": {"large": None}}]}}}
+    sent = []
+    def fake_post(url, json, timeout):
+        sent.append((url, json["variables"]))
+        return FakeResponse(200, payload)
+    monkeypatch.setattr(posters.requests, "post", fake_post)
+    import numpy as np
+    assert posters.fetch_from_anilist([np.int64(1), 5]) == {1: "https://s4.anilist.co/1.png"}
+    assert sent == [("https://graphql.anilist.co", {"ids": [1, 5], "perPage": 50})]  # plain ints
 
 
-def test_poster_url_retries_once_on_429_then_gives_up_quietly(monkeypatch):
-    responses = iter([FakeResponse(429), FakeResponse(500)])
-    monkeypatch.setattr(posters.time, "sleep", lambda s: None)
-    monkeypatch.setattr(posters.requests, "get", lambda url, timeout: next(responses))
-    assert posters.poster_url(1) is None
+def test_fetch_from_anilist_failure_gives_empty_result(monkeypatch):
+    monkeypatch.setattr(posters.requests, "post", lambda url, json, timeout: FakeResponse(500))
+    assert posters.fetch_from_anilist([1]) == {}
 
 
 def test_store_from_an_older_version_counts_as_not_built(tmp_path):
@@ -114,16 +118,17 @@ def test_store_from_an_older_version_counts_as_not_built(tmp_path):
     assert not VectorStoreBuilder(persist_dir=str(tmp_path / "empty")).is_built()
 
 
+
 def test_saved_poster_file_is_used_without_any_api_call(tmp_path, monkeypatch):
     saved = tmp_path / "posters.csv"
     saved.write_text("mal_id,image_url\n1,https://cdn/saved.jpg\n5,\n")
     monkeypatch.setattr(posters, "POSTERS_CSV", saved)
     posters.saved_posters.cache_clear()
     calls = []
-    monkeypatch.setattr(posters, "fetch_from_jikan", lambda mal_id: calls.append(mal_id) or "https://jikan/x.jpg")
-    assert posters.poster_url(1) == "https://cdn/saved.jpg"  # from the file
-    assert posters.poster_url(5) == "https://jikan/x.jpg"     # empty in the file -> ask Jikan
-    assert calls == [5]
+    monkeypatch.setattr(posters, "fetch_from_anilist", lambda ids: calls.append(list(ids)) or {5: "https://anilist/x.png"})
+    assert posters.poster_url(1) == "https://cdn/saved.jpg"   # from the file
+    assert posters.poster_url(5) == "https://anilist/x.png"   # empty in the file -> ask AniList
+    assert calls == [[5]]
     posters.saved_posters.cache_clear()
 
 
@@ -132,8 +137,13 @@ def test_fetch_posters_script_writes_the_file(tmp_path, monkeypatch):
     out = tmp_path / "posters.csv"
     monkeypatch.setattr(fetch_posters, "POSTERS_CSV", out)
     monkeypatch.setattr(fetch_posters.time, "sleep", lambda s: None)
-    monkeypatch.setattr(fetch_posters, "fetch_from_jikan", lambda mal_id: None if mal_id == 5 else f"https://img/{mal_id}.jpg")
+    batches = []
+    def fake_fetch(ids):
+        batches.append(len(ids))
+        return {i: f"https://img/{i}.jpg" for i in ids if i != 5}
+    monkeypatch.setattr(fetch_posters, "fetch_from_anilist", fake_fetch)
     fetch_posters.main()
+    assert batches == [50, 50, 50, 50, 50, 19]  # 269 anime in batches of 50
     import pandas as pd
     df = pd.read_csv(out)
     assert len(df) == 269 and df.loc[df.mal_id == 1, "image_url"].item() == "https://img/1.jpg"

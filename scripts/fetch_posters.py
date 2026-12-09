@@ -2,28 +2,31 @@
 
     python -m scripts.fetch_posters
 
-It looks up every anime's poster URL on Jikan and saves them to data/posters.csv.
-Commit that file, and the live app shows posters without calling any API.
+It looks up every anime's poster URL on AniList (50 at a time) and saves them to
+data/posters.csv. Commit that file, and the live app shows posters without calling any API.
 """
 import time
 
 import pandas as pd
 
 from config.config import POSTERS_CSV, RAW_CSV
-from src.posters import fetch_from_jikan
+from src.posters import BATCH_SIZE, fetch_from_anilist
 
 
 def main():
     ids = pd.read_csv(RAW_CSV)["MAL_ID"].astype(int).tolist()
-    rows, missing = [], 0
-    for number, mal_id in enumerate(ids, 1):
-        url = fetch_from_jikan(mal_id)
-        missing += url is None
-        rows.append({"mal_id": mal_id, "image_url": url})
-        print(f"{number}/{len(ids)}  {mal_id}  {'ok' if url else 'MISSING'}")
-        time.sleep(0.5)  # stay under Jikan's limit of about 3 requests per second
+    found = {}
+    for start in range(0, len(ids), BATCH_SIZE):
+        batch = ids[start:start + BATCH_SIZE]
+        found.update(fetch_from_anilist(batch))
+        print(f"Looked up {start + len(batch)}/{len(ids)}, posters found so far: {len(found)}")
+        time.sleep(1)  # be gentle with the free API
+    rows = [{"mal_id": mal_id, "image_url": found.get(mal_id)} for mal_id in ids]
     pd.DataFrame(rows).to_csv(POSTERS_CSV, index=False)
-    print(f"Saved {len(ids) - missing}/{len(ids)} poster URLs to {POSTERS_CSV}")
+    missing = [mal_id for mal_id in ids if mal_id not in found]
+    print(f"Saved {len(found)}/{len(ids)} poster URLs to {POSTERS_CSV}")
+    if missing:
+        print(f"Missing (these show 'No image'): {missing}")
 
 
 if __name__ == "__main__":
