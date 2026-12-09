@@ -36,3 +36,9 @@ node_modules/
 bower_components/
 build/
 dist/
+# Python build output
+__pycache__/
+*.egg-info/
+
+# Vector store: rebuilt from data/ on first run, so it is not stored in git
+chroma_db_anime/
