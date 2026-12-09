@@ -46,3 +46,11 @@ def test_retrieved_anime_reach_the_llm_prompt(store_dir):
     rec = AnimeRecommender(retriever, api_key="unused", model_name="unused", llm=fake_llm)
     assert rec.get_recommendation("bounty hunters on a spaceship") == "fake answer"
     assert "Cowboy Bebop" in prompts[0]  # the context really is in the prompt
+
+
+def test_groq_model_can_be_changed_without_code(monkeypatch):
+    from config.config import DEFAULT_MODEL, groq_model
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    assert groq_model() == DEFAULT_MODEL
+    monkeypatch.setenv("GROQ_MODEL", "some-newer-model")
+    assert groq_model() == "some-newer-model"

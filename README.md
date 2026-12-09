@@ -33,6 +33,9 @@ pytest -q
 
 1. On [share.streamlit.io](https://share.streamlit.io), click **Create app**, choose this repo, branch `main`, main file `app/app.py`.
 2. In **Advanced settings**, choose Python 3.12 and add the secret `GROQ_API_KEY = "your-key"`.
+   Optional: `GROQ_MODEL = "model-id"` to use a different Groq model. Groq retires models over
+   time; if recommendations fail with a `NotFoundError`, set this to a current model ID from
+   your Groq console.
 3. Deploy. The first start takes a minute or two while it downloads the embedding model and builds the vector store.
 
 ## Docker / Kubernetes

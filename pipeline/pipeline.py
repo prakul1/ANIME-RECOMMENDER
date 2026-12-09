@@ -1,6 +1,6 @@
 from src.vector_store import VectorStoreBuilder
 from src.recommender import AnimeRecommender
-from config.config import CHROMA_DIR, MODEL_NAME, groq_api_key
+from config.config import CHROMA_DIR, groq_api_key, groq_model
 from utils.custom_exceptions import CustomException
 from utils.logger import get_logger
 
@@ -13,7 +13,7 @@ class AnimeRecommendationPipeline:
             logger.info("Initializing Recommendation Pipeline")
             vector_builder = VectorStoreBuilder(persist_dir=persist_dir)
             retriever = vector_builder.load_vector_store().as_retriever()  # use instance, not class
-            self.recommender = AnimeRecommender(retriever, groq_api_key(), MODEL_NAME)
+            self.recommender = AnimeRecommender(retriever, groq_api_key(), groq_model())
             logger.info("Pipeline Initialized Successfully")
         except Exception as e:
             logger.error(f"Failed to initialize pipeline: {str(e)}")
