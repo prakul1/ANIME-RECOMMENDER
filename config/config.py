@@ -12,9 +12,15 @@ PROCESSED_CSV = ROOT / "data" / "anime_updated.csv"
 # ONE place for the vector store path, so building and loading always use the same folder.
 CHROMA_DIR = str(ROOT / "chroma_db_anime")
 
-MODEL_NAME = "llama-3.1-8b-instant"
+DEFAULT_MODEL = "gpt-4o-mini"  # cheap and fast; used for the recommendations only
 
 
-def groq_api_key():
+def openai_api_key():
     """Read the key when it's needed, not at import, so Streamlit secrets set later still count."""
-    return os.getenv("GROQ_API_KEY")
+    return os.getenv("OPENAI_API_KEY")
+
+
+def openai_model():
+    """Providers retire models over time. Set OPENAI_MODEL (in .env or Streamlit secrets)
+    to switch models without changing the code."""
+    return os.getenv("OPENAI_MODEL") or DEFAULT_MODEL

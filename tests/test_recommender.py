@@ -1,4 +1,4 @@
-"""Tests that run without a Groq key: the vector store is real, the LLM is faked."""
+"""Tests that run without an OpenAI key: the vector store is real, the LLM is faked."""
 import inspect
 
 import pytest
@@ -46,3 +46,11 @@ def test_retrieved_anime_reach_the_llm_prompt(store_dir):
     rec = AnimeRecommender(retriever, api_key="unused", model_name="unused", llm=fake_llm)
     assert rec.get_recommendation("bounty hunters on a spaceship") == "fake answer"
     assert "Cowboy Bebop" in prompts[0]  # the context really is in the prompt
+
+
+def test_model_can_be_changed_without_code(monkeypatch):
+    from config.config import DEFAULT_MODEL, openai_model
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    assert openai_model() == DEFAULT_MODEL == "gpt-4o-mini"
+    monkeypatch.setenv("OPENAI_MODEL", "some-newer-model")
+    assert openai_model() == "some-newer-model"
