@@ -41,7 +41,12 @@ def init_pipeline():
 
 @st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)  # look each poster up once a week at most
 def poster(mal_id):
-    return posters.poster_url(mal_id)
+    url = posters.poster_url(mal_id)
+    if url is None:
+        # Streamlit doesn't cache a function that raised, so a failed lookup is
+        # retried next time instead of being remembered as "no image" for a week.
+        raise LookupError(f"no poster for {mal_id}")
+    return url
 
 
 @st.cache_data
@@ -51,7 +56,10 @@ def top_rated(n=6):
 
 
 def show_poster(mal_id):
-    url = poster(mal_id)
+    try:
+        url = poster(mal_id)
+    except LookupError:
+        url = None
     if url:
         st.image(url, width="stretch")
     else:
