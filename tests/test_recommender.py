@@ -112,3 +112,45 @@ def test_store_from_an_older_version_counts_as_not_built(tmp_path):
     Chroma.from_documents([Document(page_content="title :Cowboy Bebop")], persist_directory=old_dir)
     assert not VectorStoreBuilder(persist_dir=old_dir).is_built()  # no metadata -> rebuild
     assert not VectorStoreBuilder(persist_dir=str(tmp_path / "empty")).is_built()
+
+
+def test_saved_poster_file_is_used_without_any_api_call(tmp_path, monkeypatch):
+    saved = tmp_path / "posters.csv"
+    saved.write_text("mal_id,image_url\n1,https://cdn/saved.jpg\n5,\n")
+    monkeypatch.setattr(posters, "POSTERS_CSV", saved)
+    posters.saved_posters.cache_clear()
+    calls = []
+    monkeypatch.setattr(posters, "fetch_from_jikan", lambda mal_id: calls.append(mal_id) or "https://jikan/x.jpg")
+    assert posters.poster_url(1) == "https://cdn/saved.jpg"  # from the file
+    assert posters.poster_url(5) == "https://jikan/x.jpg"     # empty in the file -> ask Jikan
+    assert calls == [5]
+    posters.saved_posters.cache_clear()
+
+
+def test_fetch_posters_script_writes_the_file(tmp_path, monkeypatch):
+    from scripts import fetch_posters
+    out = tmp_path / "posters.csv"
+    monkeypatch.setattr(fetch_posters, "POSTERS_CSV", out)
+    monkeypatch.setattr(fetch_posters.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fetch_posters, "fetch_from_jikan", lambda mal_id: None if mal_id == 5 else f"https://img/{mal_id}.jpg")
+    fetch_posters.main()
+    import pandas as pd
+    df = pd.read_csv(out)
+    assert len(df) == 269 and df.loc[df.mal_id == 1, "image_url"].item() == "https://img/1.jpg"
+    assert df.loc[df.mal_id == 5, "image_url"].isna().item()  # missing ones stay empty
+
+
+def test_app_retries_a_failed_poster_instead_of_caching_the_failure(monkeypatch):
+    import os
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    st.cache_data.clear()
+    results = {"url": None}
+    monkeypatch.setattr(posters, "poster_url", lambda mal_id: results["url"])
+    at = AppTest.from_file(os.path.join(os.path.dirname(__file__), "..", "app", "app.py"), default_timeout=120).run()
+    assert len(at.exception) == 0 and not at.get("image")  # all lookups failed: no images
+    results["url"] = "https://cdn/poster.jpg"  # the API works again
+    at.run()
+    assert len(at.get("image")) == 6  # the 6 top-rated posters now show
+    st.cache_data.clear()

@@ -9,6 +9,7 @@ load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
 RAW_CSV = ROOT / "data" / "anime_with_synopsis.csv"
 PROCESSED_CSV = ROOT / "data" / "anime_updated.csv"
+POSTERS_CSV = ROOT / "data" / "posters.csv"  # mal_id -> poster URL, made by scripts/fetch_posters.py
 # ONE place for the vector store path, so building and loading always use the same folder.
 CHROMA_DIR = str(ROOT / "chroma_db_anime")
 
